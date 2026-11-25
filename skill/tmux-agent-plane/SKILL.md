@@ -32,7 +32,7 @@ tmux-agent-plane rename self <name>
 
 A name is one short kebab-case word for the work, 2 to 3 words joined by `-`, at most 20 characters: `auth-refactor`, `billing-tests`, `release-notes`. Never rename an agent the user has already named.
 
-Optional AI auto-naming is off by default and configured by the user with `o` in the sidebar. This bottom-left menu also sets per-kind launch model and effort defaults in config.json; the launcher, `spawn`, and built-in background presets share them. Claude, Codex and Antigravity offer model catalogs and model-specific effort levels. Changing the model resets effort to Automatic. Use arrows/j/k to select, Enter/Space to choose or toggle, Done to close, and Esc/Ctrl+C to leave. It only names agents with a meaningful title and an unassigned default name. Explicit `--name`, `rename` and sidebar `r` assignments are always preserved.
+Optional AI auto-naming is off by default and configured by the user with `o` in the sidebar. The menu also sets launch model and effort defaults in config.json for the launcher, `spawn`, and built-in background presets. All six agents offer model pickers. Claude, Codex and Antigravity offer effort pickers for the selected model. Grok Build, Pi and OpenCode accept typed effort values. Changing the model resets effort to the CLI’s default. Use arrows/j/k to select, Enter/Space to choose or toggle, Done to close, and Esc/Ctrl+C to leave. Automatic naming applies to agents with a meaningful title and an unassigned default name. Explicit `--name`, `rename` and sidebar `r` assignments are always preserved.
 
 ## Report project leadership
 

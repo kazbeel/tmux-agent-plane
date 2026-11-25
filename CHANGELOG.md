@@ -5,6 +5,14 @@ before 1.0, a breaking change bumps the minor version.
 
 ## Unreleased
 
+### Added
+
+- Choose default models for Grok Build, Pi and OpenCode from their installed CLI catalogs in Configure.
+
+### Changed
+
+- Configure lists Claude Code, Codex, Antigravity, Grok Build, Pi and OpenCode in that order.
+
 ## 0.8.1 - 2026-11-25
 
 ### Added

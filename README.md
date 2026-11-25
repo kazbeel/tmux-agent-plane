@@ -474,7 +474,7 @@ Press `o` in the sidebar or picker to open configuration at the bottom left. Use
 
 - **Sidebar panels:** choose whether new sidebars show tasks, quota and the graph. Tasks and the graph start enabled; quota starts hidden. A change applies to this sidebar immediately and to other sidebars when they next open, except the graph, which every sidebar follows within half a second. Pressing `p` in a sidebar saves the same setting.
 - **Background agent:** choose a CLI preset or custom command for automatic naming, then review and accept its command. Enable automatic naming separately.
-- **Agent defaults:** set each kind's model and effort for the launcher, `spawn`, and built-in background presets. For Claude, Codex and Antigravity, open Model to choose from the installed CLI’s catalog. Open Effort to see the levels for that model. Changing the model sets effort to Automatic, which uses the CLI’s own default. Other agents accept typed CLI values.
+- **Agent defaults** set the model and effort for the launcher, `spawn`, and built-in background presets. Open Model to choose from the installed CLI’s catalog, or select Agent default to use the CLI’s own model. Claude, Codex and Antigravity list effort levels for the selected model. Grok Build, Pi and OpenCode accept typed effort values. Changing the model resets effort to the CLI’s default.
 
 Settings live in `${XDG_CONFIG_HOME:-$HOME/.config}/tmux-agent-plane/config.json`. The daemon picks up changes without a restart. The separate `config.toml` in [Install step 5](#install) holds instructions for agents using the skill.
 

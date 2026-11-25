@@ -183,6 +183,20 @@ else: print(json.dumps({{'name': 'auto-p' + data['title'].rsplit('%', 1)[-1], 'o
 ''')
 NAMER.chmod(0o755)
 (BIN / 'agy').symlink_to(NAMER)
+GROK = BIN / 'grok'
+GROK.write_text("""#!/bin/sh
+[ "$#" = 1 ] && [ "$1" = models ] || exit 2
+cat <<'EOF'
+You are logged in with grok.com.
+
+Default model: grok-4.7
+
+Available models:
+  * grok-4.7 (default)
+  - grok-4.7-build-fast
+EOF
+""")
+GROK.chmod(0o755)
 CONFIG = ROOT / 'config/tmux-agent-plane/config.json'
 FIXTURES = {}
 PANES = []
@@ -254,7 +268,7 @@ try:
     assert not calls() and not automatic_commands()
     RESULTS['off_no_model_or_extra_naming_tmux_commands'] = True
     # Help is a local modal: closing q/x/Enter never reaches list actions.
-    wait('compact help hint', lambda: '? keys' in client.footer())
+    wait('compact help hint', lambda: '? keys' in client.text())
     selected_before = client.selected()
     for closing in [b'q', b'x', b'\r', b'j']:
         client.key(b'?')
@@ -264,7 +278,7 @@ try:
         client.key(closing)
         wait('help closes safely', lambda: 'd all' in client.text() and 'o configure' in client.text())
         assert client.selected() == selected_before
-        assert '? [Y/n]' not in client.text()
+        assert 'kill [y/n]' not in client.text()
         assert len(index()['agents']) == 3
     # Search and rename retain ? as ordinary text.
     client.key(b'/?')
@@ -279,14 +293,14 @@ try:
     wait('rename cancelled', lambda: 'save' not in client.footer())
     # Help temporarily covers a kill confirmation and restores it without replay.
     client.key(b'x')
-    wait('kill confirmation before help', lambda: '? [Y/n]' in client.text())
+    wait('kill confirmation before help', lambda: 'kill [y/n]' in client.text())
     client.key(b'?')
     wait('help covers confirmation', lambda: 'Keyboard shortcuts' in client.text())
-    assert '? [Y/n]' not in client.text()
+    assert 'kill [y/n]' not in client.text()
     client.key(b'x')
-    wait('closing x restores confirmation', lambda: '? [Y/n]' in client.text())
+    wait('closing x restores confirmation', lambda: 'kill [y/n]' in client.text())
     client.key(b'n')
-    wait('confirmation cancelled', lambda: '? [Y/n]' not in client.text())
+    wait('confirmation cancelled', lambda: 'kill [y/n]' not in client.text())
     # A short window pages the same list; every closing key is still consumed.
     window = by_pane(default)['window']
     original_height = tmux('display-message', '-p', '-t', window, '#{window_height}')
@@ -301,17 +315,39 @@ try:
         wait('short help close', lambda: 'd all' in client.text())
     assert 'Select and preview' in seen_help and 'Configure' in seen_help
     tmux('resize-window', '-t', window, '-y', original_height)
-    wait('full height restored', lambda: '? keys' in client.footer())
+    wait('full height restored', lambda: '? keys' in client.text())
     RESULTS.update(help_real_keypress=True, help_closing_keys_consumed=True,
                    help_literal_during_edits=True, help_preserves_confirmation=True,
                    help_short_height_all_pages_reachable=True)
     # Saving a provider is distinct from enabling automatic naming.
     client.key(b'o')
-    wait('configure menu', lambda: '5 Antigravity (agy)' in client.text())
+    wait('configure menu', lambda: '3 Antigravity (agy)' in client.text())
+    rows = client.text().splitlines()
+    presets = ('1 Claude Code', '2 Codex', '3 Antigravity (agy)', '4 Grok Build', '5 Pi', '6 OpenCode')
+    positions = [next(i for i, row in enumerate(rows) if label in row) for label in presets]
+    assert positions == sorted(positions), rows
+    fields = [row.strip(' │').split() for row in rows]
+    defaults = [row[0] for row in fields if row[1:] == ['default', 'default']]
+    assert defaults == ['claude', 'codex', 'agy', 'grok', 'pi', 'opencode'], rows
+    client.key(b'j' * 14 + b'l\r')
+    wait('Grok effort editor', lambda: 'grok effort' in client.text())
+    client.key(b'high\r')
+    wait('Grok effort saved', lambda: json.loads(CONFIG.read_text()).get('defaults', {}).get('grok', {}).get('effort') == 'high')
+    client.key(b'h\r')
+    wait('Grok model picker', lambda: 'grok-4.7-build-fast' in client.text())
+    client.snapshot('grok-model-picker')
+    client.key(b'jj\r')
+    wait('Grok model saved', lambda: json.loads(CONFIG.read_text())['defaults']['grok'] ==
+         {'model': 'grok-4.7-build-fast', 'effort': ''})
+    client.key(b'4')
+    wait('Grok preset uses chosen model', lambda: 'Model     grok-4.7-build-fast' in client.text())
+    client.key(b'\x1b')
+    wait('Grok preset review closes', lambda: '4 Grok Build' in client.text())
     client.key(b'\x1b')
     wait('configure closes', lambda: 'd all' in client.text())
+    RESULTS['grok_model_picker_and_configure_order'] = True
     # The supported agy preset resolves to our private fake binary, never the real CLI.
-    client.key(b'o5')
+    client.key(b'o3')
     wait('disclosure before saving', lambda: 'accept' in client.text() and 'What is sent' in client.text() and 'Model     agent default' in client.text() and 'Thinking  automatic' in client.text())
     client.snapshot('agy-consent-38-columns')
     assert not calls()

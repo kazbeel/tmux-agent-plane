@@ -256,18 +256,6 @@ pub fn write(config: &Config) -> Result<()> {
     result
 }
 
-pub fn preset_kind(choice: char) -> Option<Kind> {
-    Some(match choice {
-        '1' => Kind::Claude,
-        '2' => Kind::Codex,
-        '3' => Kind::Pi,
-        '4' => Kind::Opencode,
-        '5' => Kind::Agy,
-        '6' => Kind::Grok,
-        _ => return None,
-    })
-}
-
 impl Config {
     pub fn preset_command(&self, kind: Kind) -> Vec<String> {
         let tail: &[&str] = match kind {
@@ -529,9 +517,8 @@ mod tests {
         ] {
             assert!(parse(bytes).is_err());
         }
-        for choice in '1'..='6' {
-            validate_command(&Config::default().preset_command(preset_kind(choice).unwrap()))
-                .unwrap();
+        for &kind in <Kind as clap::ValueEnum>::value_variants() {
+            validate_command(&Config::default().preset_command(kind)).unwrap();
         }
     }
 }

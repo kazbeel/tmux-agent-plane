@@ -1,7 +1,7 @@
 //! Shared configuration panel for the sidebar and picker.
 mod catalog;
 use crate::autoname_config::{self as config, Config, Output};
-use crate::index::State;
+use crate::index::{Kind, State};
 use crate::ui::{LAVENDER, OVERLAY, SUBTEXT, SURFACE0, SURFACE2, TEXT, colour, fill, hints, panel};
 use anyhow::Result;
 use catalog::Model;
@@ -18,26 +18,37 @@ pub struct Setup {
     pub open: bool,
     command: Option<Vec<String>>,
     output: Output,
-    preset: Option<crate::index::Kind>,
+    preset: Option<Kind>,
     custom: Option<String>,
     error: Option<String>,
     config_error: Option<String>,
     /// Presets whose CLI was not on `PATH` when the menu opened.
-    missing: Vec<char>,
+    missing: Vec<Kind>,
     selected: usize,
     effort_column: bool,
     notice: Option<String>,
     loading: Option<std::thread::JoinHandle<Result<Vec<Model>>>>,
     choices: Vec<(String, String)>,
     cursor: usize,
-    editing: Option<(String, bool, String)>,
+    editing: Option<(Kind, bool, String)>,
     /// Sidebar settings just saved with `t` or `u`, for the sidebar to take up.
     pub saved_sidebar: Option<config::Sidebar>,
 }
 
+const KINDS: [(Kind, &str); 6] = [
+    (Kind::Claude, "Claude Code"),
+    (Kind::Codex, "Codex"),
+    (Kind::Agy, "Antigravity (agy)"),
+    (Kind::Grok, "Grok Build"),
+    (Kind::Pi, "Pi"),
+    (Kind::Opencode, "OpenCode"),
+];
 /// Keep configuration readable in the bottom-left of wider screens.
-const KINDS: [&str; 6] = ["claude", "codex", "pi", "opencode", "agy", "grok"];
 const CARD_WIDTH: u16 = 60;
+
+fn uses_catalog(kind: Kind, effort: bool) -> bool {
+    !effort || catalog::has_effort_picker(kind)
+}
 
 impl Setup {
     /// The configuration file is read here, on the key press: nothing else needs it.
@@ -49,13 +60,10 @@ impl Setup {
             }
             Err(error) => self.config_error = Some(format!("{error:#}")),
         }
-        self.missing = CHOICES
+        self.missing = KINDS
             .iter()
-            .map(|(choice, _)| *choice)
-            .filter(|choice| {
-                config::preset_kind(*choice)
-                    .is_some_and(|k| config::executable(&self.config.preset_command(k)).is_err())
-            })
+            .map(|(kind, _)| *kind)
+            .filter(|&kind| config::executable(&self.config.preset_command(kind)).is_err())
             .collect();
         self.open = true;
         self.command = None;
@@ -91,8 +99,7 @@ impl Setup {
             return true;
         }
         if let Some((kind, effort, input)) = &mut self.editing {
-            let guided = matches!(kind.as_str(), "claude" | "codex" | "agy");
-            if guided {
+            if uses_catalog(*kind, *effort) {
                 if self.choices.is_empty() {
                     return true;
                 }
@@ -110,21 +117,21 @@ impl Setup {
             }
             match key.code {
                 KeyCode::Enter => {
-                    let kind = kind.clone();
+                    let kind = kind.as_str();
                     let effort = *effort;
                     let value = input.trim().to_string();
                     let result = config::read().and_then(|mut cfg| {
-                        let previous = self.config.defaults.get(&kind).cloned().unwrap_or_default();
-                        let defaults = cfg.defaults.entry(kind).or_default();
+                        let previous = self.config.defaults.get(kind).cloned().unwrap_or_default();
+                        let defaults = cfg.defaults.entry(kind.into()).or_default();
                         anyhow::ensure!(
-                            !guided || *defaults == previous,
+                            *defaults == previous,
                             "Defaults changed. Reopen Configure to refresh."
                         );
 
                         if effort {
                             defaults.effort = value;
                         } else {
-                            if guided && defaults.model != value {
+                            if defaults.model != value {
                                 defaults.effort.clear();
                             }
                             defaults.model = value;
@@ -196,12 +203,12 @@ impl Setup {
                         9 => KeyCode::Char('u'),
                         10 => KeyCode::Char('p'),
                         11..=16 => {
-                            let kind = KINDS[self.selected - 11].to_string();
+                            let (kind, _) = KINDS[self.selected - 11];
                             let effort = self.effort_column;
                             let current = self
                                 .config
                                 .defaults
-                                .get(&kind)
+                                .get(kind.as_str())
                                 .map(|d| {
                                     if effort {
                                         d.effort.clone()
@@ -214,10 +221,9 @@ impl Setup {
                             self.notice = None;
                             self.choices.clear();
                             self.cursor = 0;
-                            let provider = KINDS[self.selected - 11];
-                            if matches!(provider, "claude" | "codex" | "agy") {
+                            if uses_catalog(kind, effort) {
                                 self.loading =
-                                    Some(std::thread::spawn(move || catalog::load(provider)));
+                                    Some(std::thread::spawn(move || catalog::load(kind)));
                             }
                             self.editing = Some((kind, effort, current));
                             return true;
@@ -306,13 +312,13 @@ impl Setup {
         } else if key.modifiers.is_empty() {
             match key.code {
                 KeyCode::Char(choice @ '1'..='6') => {
-                    let kind = config::preset_kind(choice).unwrap();
+                    let (kind, _) = KINDS[usize::from(choice as u8 - b'1')];
                     let command = self.config.preset_command(kind);
                     match config::executable(&command) {
                         Ok(_) => {
                             self.command = Some(command);
                             self.preset = Some(kind);
-                            self.output = if choice == '4' {
+                            self.output = if kind == Kind::Opencode {
                                 Output::Opencode
                             } else {
                                 Output::Text
@@ -393,7 +399,7 @@ impl Setup {
                             let model = self
                                 .config
                                 .defaults
-                                .get(kind)
+                                .get(kind.as_str())
                                 .map(|d| d.model.as_str())
                                 .unwrap_or("");
                             if let Some(selected) = models.iter().find(|m| m.id == model) {
@@ -422,7 +428,8 @@ impl Setup {
         let width = usize::from(area.width.min(CARD_WIDTH).saturating_sub(4));
         let (mut lines, keys): (Vec<Line>, Vec<(&str, &str)>) =
             if let Some((kind, effort, input)) = &self.editing {
-                if matches!(kind.as_str(), "claude" | "codex" | "agy") {
+                if uses_catalog(*kind, *effort) {
+                    let kind = kind.as_str();
                     let model = self
                         .config
                         .defaults
@@ -460,10 +467,7 @@ impl Setup {
                 } else {
                     (
                         vec![
-                            heading(
-                                &format!("{kind} {}", if *effort { "effort" } else { "model" }),
-                                width,
-                            ),
+                            heading(&format!("{} effort", kind.as_str()), width),
                             muted("Enter a CLI value; empty uses the agent's own default."),
                             Line::from(format!("› {input}▏")),
                             Line::from("Accept"),
@@ -535,19 +539,22 @@ impl Setup {
             width,
         )];
         let mut rows = Vec::new();
-        for (choice, label) in CHOICES {
-            let current = match config::preset_kind(choice) {
-                Some(kind) => self.config.auto_name.preset == Some(kind),
-                None => !self.config.auto_name.command.is_empty(),
-            };
+        for (i, &(kind, label)) in KINDS.iter().enumerate() {
             rows.push(choice_line(
-                choice,
+                char::from(b'1' + i as u8),
                 label,
-                current,
-                self.missing.contains(&choice),
+                self.config.auto_name.preset == Some(kind),
+                self.missing.contains(&kind),
                 width.saturating_sub(2),
             ));
         }
+        rows.push(choice_line(
+            '7',
+            "Custom command",
+            !self.config.auto_name.command.is_empty(),
+            false,
+            width.saturating_sub(2),
+        ));
         rows.push(toggle_line(
             ' ',
             "Name agents automatically",
@@ -593,8 +600,9 @@ impl Setup {
             ),
             Span::styled("  Effort", Style::default().fg(LAVENDER).bold()),
         ]));
-        for (i, kind) in KINDS.iter().enumerate() {
-            let defaults = self.config.defaults.get(*kind).cloned().unwrap_or_default();
+        for (i, (kind, _)) in KINDS.iter().enumerate() {
+            let kind = kind.as_str();
+            let defaults = self.config.defaults.get(kind).cloned().unwrap_or_default();
             let mut spans = vec![Span::styled(format!("{kind:<10}"), TEXT)];
             for (effort, value, size) in [
                 (false, defaults.model, model_width),
@@ -629,7 +637,7 @@ impl Setup {
     }
 }
 
-/// `5 Antigravity (agy)` with what is true of it at the right edge.
+/// A numbered preset with its status at the right edge.
 fn choice_line(
     choice: char,
     label: &str,
@@ -694,16 +702,6 @@ fn card(area: Rect, lines: &[Line], width: usize) -> Rect {
         height,
     }
 }
-
-const CHOICES: [(char, &str); 7] = [
-    ('1', "Claude Code"),
-    ('2', "Codex"),
-    ('3', "Pi"),
-    ('4', "OpenCode"),
-    ('5', "Antigravity (agy)"),
-    ('6', "Grok Build"),
-    ('7', "Custom command"),
-];
 
 /// The sidebar's session heading: a coloured name and a rule out to the edge.
 fn heading(text: &str, width: usize) -> Line<'static> {
@@ -852,11 +850,11 @@ mod tests {
     fn menu_distinguishes_the_saved_command_from_naming_and_missing_clis() {
         let mut setup = Setup {
             open: true,
-            missing: vec!['2'],
+            missing: vec![Kind::Codex],
             ..Setup::default()
         };
         setup.config.auto_name.enabled = true;
-        setup.config.auto_name.preset = config::preset_kind('1');
+        setup.config.auto_name.preset = Some(Kind::Claude);
         let text = rendered(&mut setup, 38, 28);
         assert!(text.contains("Background agent"));
         assert!(text.contains("1 Claude Code") && text.contains("✓ saved"));
@@ -868,13 +866,10 @@ mod tests {
             text.lines()
                 .any(|row| row.contains("claude") && row.matches("default").count() == 2)
         );
-        setup.selected = 13;
+        setup.selected = 15;
         setup.key(KeyEvent::new(KeyCode::Right, KeyModifiers::NONE));
         setup.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
-        assert_eq!(
-            setup.editing.take(),
-            Some(("pi".into(), true, String::new()))
-        );
+        assert_eq!(setup.editing.take(), Some((Kind::Pi, true, String::new())));
         setup.config.auto_name.enabled = false;
         let text = rendered(&mut setup, 38, 28);
         assert!(text.contains("Background agent · naming off"));

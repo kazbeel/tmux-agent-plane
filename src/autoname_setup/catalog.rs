@@ -1,4 +1,5 @@
-use anyhow::{Context, Result, bail, ensure};
+use crate::index::Kind;
+use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -17,9 +18,13 @@ pub struct Model {
     pub name: String,
 }
 
-pub fn load(kind: &str) -> Result<Vec<Model>> {
+pub fn has_effort_picker(kind: Kind) -> bool {
+    matches!(kind, Kind::Claude | Kind::Codex | Kind::Agy)
+}
+
+pub fn load(kind: Kind) -> Result<Vec<Model>> {
     let models = match kind {
-        "codex" => crate::quota::codex::models()?
+        Kind::Codex => crate::quota::codex::models()?
             .into_iter()
             .map(|v| {
                 let mut model = Model {
@@ -47,7 +52,7 @@ pub fn load(kind: &str) -> Result<Vec<Model>> {
                 Ok(model)
             })
             .collect::<Result<Vec<_>>>()?,
-        "claude" => {
+        Kind::Claude => {
             let initialize = serde_json::json!({"type":"control_request","request_id":"catalog","request":{"subtype":"initialize"}});
             let output = run(
                 "claude",
@@ -80,11 +85,74 @@ pub fn load(kind: &str) -> Result<Vec<Model>> {
                 .filter(|m| m.id != "default")
                 .collect()
         }
-        "agy" => agy_models(&run("agy", &["models"], None)?)?,
-        _ => bail!("No catalog for {kind}"),
+        Kind::Agy => agy_models(&run("agy", &["models"], None)?)?,
+        Kind::Grok => grok_models(&run("grok", &["models"], None)?)?,
+        Kind::Pi => pi_models(&run("pi", &["--list-models"], None)?)?,
+        Kind::Opencode => opencode_models(&run("opencode", &["models"], None)?)?,
     };
-    ensure!(!models.is_empty(), "{kind} returned no models");
+    ensure!(!models.is_empty(), "{} returned no models", kind.as_str());
     Ok(models)
+}
+
+impl Model {
+    fn from_id(id: &str) -> Self {
+        Self {
+            id: id.into(),
+            name: id.into(),
+            ..Self::default()
+        }
+    }
+}
+
+fn grok_models(output: &str) -> Result<Vec<Model>> {
+    let mut rows = output.lines();
+    rows.find(|row| *row == "Available models:")
+        .context("missing Grok model list")?;
+    rows.map(str::trim)
+        .filter(|row| !row.is_empty())
+        .map(|row| {
+            let id = row
+                .strip_prefix("- ")
+                .or_else(|| row.strip_prefix("* ")?.strip_suffix(" (default)"))
+                .filter(|id| !id.is_empty())
+                .context("unexpected Grok model entry")?;
+            Ok(Model::from_id(id))
+        })
+        .collect()
+}
+
+fn pi_models(output: &str) -> Result<Vec<Model>> {
+    let mut rows = output.lines().filter(|row| !row.trim().is_empty());
+    let header = rows.next().context("Pi returned no models")?;
+    let mut columns = header.split_whitespace();
+    ensure!(
+        columns.next() == Some("provider") && columns.next() == Some("model"),
+        "Pi did not return a model table. Check configured providers."
+    );
+    rows.map(|row| {
+        let mut columns = row.split_whitespace();
+        let provider = columns.next().context("missing Pi provider")?;
+        let id = columns.next().context("missing Pi model ID")?;
+        Ok(Model::from_id(&format!("{provider}/{id}")))
+    })
+    .collect()
+}
+
+fn opencode_models(output: &str) -> Result<Vec<Model>> {
+    output
+        .lines()
+        .map(str::trim)
+        .filter(|row| !row.is_empty())
+        .map(|id| {
+            ensure!(
+                id.split_once('/')
+                    .is_some_and(|(provider, model)| !provider.is_empty() && !model.is_empty())
+                    && !id.contains(char::is_whitespace),
+                "unexpected OpenCode model entry"
+            );
+            Ok(Model::from_id(id))
+        })
+        .collect()
 }
 
 fn agy_models(output: &str) -> Result<Vec<Model>> {
@@ -162,14 +230,54 @@ fn groups_agy_variants_and_preserves_fixed_models() {
 #[test]
 #[ignore = "requires signed-in agent CLIs"]
 fn installed_catalogs() {
-    for kind in ["codex", "claude", "agy"] {
+    for kind in [Kind::Codex, Kind::Claude, Kind::Agy] {
         let models = load(kind).unwrap();
         assert!(
             models
                 .iter()
                 .any(|m| !m.id.is_empty() && !m.efforts.is_empty()),
-            "{kind}"
+            "{kind:?}"
         );
-        println!("{kind}: {} models", models.len());
+        println!("{}: {} models", kind.as_str(), models.len());
     }
+}
+
+#[test]
+#[ignore = "requires Grok, Pi and OpenCode to be installed and configured"]
+fn installed_model_only_catalogs() {
+    for kind in [Kind::Grok, Kind::Pi, Kind::Opencode] {
+        let models = load(kind).unwrap();
+        println!("{}: {} models", kind.as_str(), models.len());
+    }
+}
+
+#[test]
+fn parses_native_model_selectors() {
+    let grok = grok_models(
+        "You are logged in with grok.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n",
+    )
+    .unwrap();
+    let pi = pi_models(
+        "provider     model                      context  max-out  thinking  images\nopenrouter   vendor/model:free          200K     32K      yes       no\n",
+    )
+    .unwrap();
+    let opencode = opencode_models("opencode/beam-free\nollama/qwen3:8b\n").unwrap();
+    for (models, ids) in [
+        (grok, &["grok-4.7", "grok-4.7-build-fast"][..]),
+        (pi, &["openrouter/vendor/model:free"][..]),
+        (opencode, &["opencode/beam-free", "ollama/qwen3:8b"][..]),
+    ] {
+        assert_eq!(
+            models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ids
+        );
+        assert!(
+            models
+                .iter()
+                .all(|m| m.name == m.id && m.efforts.is_empty())
+        );
+    }
+    assert!(grok_models("You are not authenticated.").is_err());
+    assert!(pi_models("No models available.").is_err());
+    assert!(opencode_models("No models available.").is_err());
 }
