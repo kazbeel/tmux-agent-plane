@@ -231,7 +231,7 @@ set -g @agent-plane-keys-toggle-key e
 
 While editing a search, filter or name, letters are text. `Ctrl-W` deletes a word and `Ctrl-U` clears it. The footer shows the controls for the current action.
 
-`c` offers Claude Code, Codex, Pi, OpenCode and Grok Build. Antigravity needs a first task to start, so use `spawn agy "<task>"` for it. Pi, OpenCode and Grok Build always appear in the picker, but are tracked only once their [optional integrations](#more-agents) are set up. Like `Enter`, `c` refuses a session another client is using.
+`c` offers Claude Code, Codex, Antigravity (`agy`), Pi, OpenCode and Grok Build. Antigravity opens in the selected project and appears in the agent list after you send its first message. Pi, OpenCode and Grok Build always appear in the picker, but are tracked only once their [optional integrations](#more-agents) are set up. Like `Enter`, `c` refuses a session another client is using.
 
 An agent in a linked window has one index row, displayed under the first session by name. It counts as visible when its pane is visible through any link.
 

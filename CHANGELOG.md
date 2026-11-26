@@ -7,6 +7,8 @@ before 1.0, a breaking change bumps the minor version.
 
 ### Added
 
+- Start Antigravity from the sidebar or picker with `c`. Choose `agy` just below Codex.
+
 - Choose default models for Grok Build, Pi and OpenCode from their installed CLI catalogs in Configure.
 
 ### Changed

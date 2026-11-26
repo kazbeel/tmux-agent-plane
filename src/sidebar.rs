@@ -308,10 +308,11 @@ pub(crate) struct CleanupConfirmation {
 /// How long a finished cleanup's result stays in the footer.
 const CLEANUP_RESULT_MS: u64 = 15_000;
 
-/// The kinds `c` offers. Antigravity needs a task to start, and this picker starts agents empty.
-const NEW_AGENT_KINDS: [Kind; 5] = [
+/// The kinds offered by the new-agent picker, in display order.
+const NEW_AGENT_KINDS: [Kind; 6] = [
     Kind::Claude,
     Kind::Codex,
+    Kind::Agy,
     Kind::Pi,
     Kind::Opencode,
     Kind::Grok,

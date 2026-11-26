@@ -374,6 +374,9 @@ pub struct Spawn {
 pub fn spawn(mut s: Spawn) -> Result<()> {
     s.agent_args = crate::autoname_config::read()?.spawn_args(s.kind, s.agent_args);
     // Validate the interactive launch before creating a pane or contacting tmux.
+    if s.kind == Kind::Agy && s.task.as_deref().is_none_or(|task| task.trim().is_empty()) {
+        bail!("agy publishes no state until its first turn; give spawn a task");
+    }
     let launch = (s.kind.adapter().launch)(s.task.as_deref(), &s.agent_args)?;
     validate_session_placement(s.placement, s.session.as_deref())?;
     if s.workspace.is_some() && !matches!(s.placement, Placement::Session) {

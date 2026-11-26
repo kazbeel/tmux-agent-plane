@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn launch(task: Option<&str>, agent_args: &[String]) -> Result<Launch> {
-    let task = task
-        .filter(|task| !task.trim().is_empty())
-        .context("agy publishes no state until its first turn; give spawn a task")?;
     let mut args = agent_args.to_vec();
-    args.extend(["--prompt-interactive".into(), task.into()]);
+    if let Some(task) = task {
+        ensure!(!task.trim().is_empty(), "agy task is blank");
+        args.extend(["--prompt-interactive".into(), task.into()]);
+    }
     Ok(Launch {
         command: "agy",
         args,
@@ -1020,7 +1020,7 @@ mod tests {
     #[test]
     fn launch_stays_interactive() {
         assert_eq!(launch(Some("task"), &[]).unwrap().command, "agy");
-        assert!(launch(None, &[]).is_err());
+        assert!(launch(None, &[]).unwrap().args.is_empty());
         assert!(launch(Some(""), &[]).is_err());
         assert!(launch(Some("  "), &[]).is_err());
         assert_eq!(
@@ -1036,6 +1036,6 @@ mod tests {
             launch(Some("task"), &args).unwrap().args,
             ["-m", "gpt", "--prompt-interactive", "task"]
         );
-        assert!(launch(None, &args).is_err());
+        assert_eq!(launch(None, &args).unwrap().args, args);
     }
 }

@@ -129,9 +129,10 @@ try:
 
     client.keys(b'c')
     wait('picker', lambda: 'new agent in api' in client.text() and 'grok' in client.text(), client)
-    for kind in ('claude', 'codex', 'pi', 'opencode', 'grok'):
-        assert kind in client.text(), kind
-    assert 'agy' not in client.text()
+    menu = client.text().split('new agent in api', 1)[1]
+    kinds = ('claude', 'codex', 'agy', 'pi', 'opencode', 'grok')
+    positions = [menu.index(kind) for kind in kinds]
+    assert positions == sorted(positions), menu
     client.keys(b'x?q')
     time.sleep(.2)
     assert 'new agent in api' in client.text() and 'kill' not in client.text()
@@ -140,7 +141,7 @@ try:
     assert windows('api') == before
     print('PASS: picker offers the kinds, consumes other keys, cancel creates nothing', flush=True)
 
-    client.keys(b'cjj\r')
+    client.keys(b'cjjj\r')
     wait('new window', lambda: len(windows('api')) == len(before) + 1, client)
     window = next(w for w in windows('api') if w not in before)
     wait('client moved', lambda: tmux('list-clients', '-F', '#{session_name} #{window_id}') == f'api {window}', client)
