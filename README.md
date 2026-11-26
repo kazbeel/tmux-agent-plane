@@ -214,7 +214,7 @@ set -g @agent-plane-keys-toggle-key e
 | `Esc` / `Ctrl-C` | Cancel an edit, clear a kept search, clear filters, then close the picker |
 | `r` | Rename the selected agent; `Enter` saves, `Esc` cancels |
 | `e` | Rename the selected agent's project (its tmux session); `Enter` saves, `Esc` cancels |
-| `v` | Move the selected agent into another project of its workspace without restarting it; `j`/`k` choose, `Enter` moves, `Esc` cancels |
+| `v` | Move the selected agent within its workspace: type to search sessions or name a new one, arrows or Ctrl-J/Ctrl-K choose, `Enter` moves (or creates the selected new session), `Esc` cancels |
 | `x` | Confirm killing an agent or stopping a task; `Enter` or lowercase `y` accepts, other keys cancel |
 | `c` | Start a new agent in the selected agent's project and folder |
 | `p` | Show or hide the selected agent's [graph](#parents) |

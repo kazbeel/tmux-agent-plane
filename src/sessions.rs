@@ -314,6 +314,13 @@ pub fn destination(target: &str) -> Result<String> {
     Ok(session.id.clone())
 }
 
+struct MoveSource<'a> {
+    source: &'a Session,
+    window: &'a str,
+    pane_count: usize,
+    final_window: bool,
+}
+
 struct MovePlan<'a> {
     source: &'a Session,
     destination: &'a Session,
@@ -323,14 +330,7 @@ struct MovePlan<'a> {
 }
 
 /// `following` counts the clients that switch to the destination with the agent.
-fn plan_move<'a>(
-    snapshot: &'a Snapshot,
-    pane: &str,
-    target: &str,
-    following: usize,
-) -> Result<MovePlan<'a>> {
-    let destination = snapshot.find(target)?;
-    project(destination)?;
+fn plan_source<'a>(snapshot: &'a Snapshot, pane: &str, following: usize) -> Result<MoveSource<'a>> {
     let links: Vec<_> = snapshot.panes.iter().filter(|p| p.id == pane).collect();
     let [link] = links.as_slice() else {
         bail!("agent pane is missing or its window is linked into multiple sessions; move refused");
@@ -340,9 +340,6 @@ fn plan_move<'a>(
     }
     let source = snapshot.find(&link.session)?;
     independent(source)?;
-    if source.id == destination.id {
-        bail!("agent is already in session {:?}", source.name);
-    }
     let window_panes: Vec<_> = snapshot
         .panes
         .iter()
@@ -358,17 +355,59 @@ fn plan_move<'a>(
             source.name
         );
     }
-    Ok(MovePlan {
+    Ok(MoveSource {
         source,
-        destination,
         window: &link.window,
         pane_count: window_panes.len(),
         final_window,
     })
 }
 
+fn plan_move<'a>(
+    snapshot: &'a Snapshot,
+    pane: &str,
+    target: &str,
+    following: usize,
+) -> Result<MovePlan<'a>> {
+    let destination = snapshot.find(target)?;
+    project(destination)?;
+    let source = plan_source(snapshot, pane, following)?;
+    if source.source.id == destination.id {
+        bail!("agent is already in session {:?}", source.source.name);
+    }
+    Ok(MovePlan {
+        source: source.source,
+        destination,
+        window: source.window,
+        pane_count: source.pane_count,
+        final_window: source.final_window,
+    })
+}
+
 /// Returns the agent's new location.
 pub fn move_agent(agent: &Agent, target: &str) -> Result<String> {
+    relocate(agent, verified_move_pid(agent)?, target, &[])
+}
+
+/// The move menu's explicit Create row: stay in the agent's workspace and use its cwd.
+/// Refuse stale identities and unsafe source topology before creating anything.
+pub(crate) fn move_to_new_project(agent: &Agent, name: &str) -> Result<String> {
+    validate_name(name)?;
+    let pid = verified_move_pid(agent)?;
+    let snapshot = Snapshot::load()?;
+    let source = plan_source(&snapshot, &agent.pane, 0)?;
+    if source.window != agent.window {
+        bail!("agent window changed while planning move; retry after listing agents");
+    }
+    if source.source.workspace != agent.workspace {
+        bail!("agent workspace changed; reopen the move menu");
+    }
+    let destination = create_project(name, Some(agent.cwd.clone().into()), &agent.workspace)?;
+    relocate(agent, pid, &destination, &[])
+        .with_context(|| format!("created project {name:?}, but could not move the agent"))
+}
+
+fn verified_move_pid(agent: &Agent) -> Result<i32> {
     // Refresh the native identity before moving an indexed name. A state/turn
     // change is fine, but a different agent in the same pane requires a new list.
     let panes = tmux::list_panes()?;
@@ -397,7 +436,7 @@ pub fn move_agent(agent: &Agent, target: &str) -> Result<String> {
     {
         bail!("agent identity/name/placement changed; list agents again before moving");
     }
-    relocate(agent, live.pane.pid, target, &[])
+    Ok(live.pane.pid)
 }
 
 /// Move a verified agent and mark it placed, in one tmux command, so nothing shows in between.

@@ -607,7 +607,7 @@ fn draw_panel(f: &mut Frame, area: Rect, app: &mut App) {
     }
     let sidebar = &mut app.sidebar;
     let width = area.width as usize;
-    let confirmation = confirmation_footer(sidebar, width);
+    let confirmation = confirmation_footer(sidebar, width, area.height as usize);
     let footer_height = confirmation.as_ref().map_or(1, |lines| lines.len() as u16);
     let searching = sidebar.navigation.search.is_some();
     // The search box exists only while there is a search.

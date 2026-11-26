@@ -730,7 +730,7 @@ impl Sidebar {
     fn click(&mut self, row: u16) -> bool {
         if self.editing.is_some()
             || self.typing_query()
-            || confirmation_footer(self, 0).is_some()
+            || confirmation_footer(self, 0, 0).is_some()
             || kill_confirmation(self, 0).is_some()
         {
             return false;
@@ -1827,7 +1827,8 @@ fn draw(f: &mut Frame, sidebar: &mut Sidebar) {
         sidebar.restore.draw(f, f.area());
         return;
     }
-    let confirmation = confirmation_footer(sidebar, f.area().width as usize);
+    let confirmation =
+        confirmation_footer(sidebar, f.area().width as usize, f.area().height as usize);
     let footer_height = confirmation
         .as_ref()
         .map_or(FOOTER_HEIGHT, |lines| lines.len() as u16);
@@ -2029,7 +2030,11 @@ const KEY_HINTS: [&[(&str, &str)]; 3] = [
 const FOOTER_HEIGHT: u16 = KEY_HINTS.len() as u16 + 1;
 
 /// Prompts that use the footer rather than the selected-row overlay.
-pub(crate) fn confirmation_footer(sidebar: &Sidebar, width: usize) -> Option<Vec<Line<'static>>> {
+pub(crate) fn confirmation_footer(
+    sidebar: &Sidebar,
+    width: usize,
+    height: usize,
+) -> Option<Vec<Line<'static>>> {
     sidebar
         .cleaning
         .as_ref()
@@ -2050,7 +2055,7 @@ pub(crate) fn confirmation_footer(sidebar: &Sidebar, width: usize) -> Option<Vec
             sidebar
                 .project_move
                 .as_ref()
-                .map(|picker| project_move::footer(picker, width))
+                .map(|picker| project_move::footer(picker, width, height / 2))
         })
 }
 
@@ -2324,7 +2329,7 @@ mod tests {
                 workspace: "main".into(),
                 command: "agy".into(),
             });
-            let footer = confirmation_footer(&sidebar, 60).unwrap();
+            let footer = confirmation_footer(&sidebar, 60, 30).unwrap();
             assert_eq!(footer[0].to_string(), " clean up main? [Y/n]");
             assert_eq!(footer[1].to_string(), " via agy");
             assert!(sidebar.action_key(KeyEvent::from(code), Origin::Popup("/dev/x")));
