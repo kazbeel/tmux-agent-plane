@@ -1,6 +1,6 @@
 # Turnover
 
-Review every tracked coding agent across all workspaces. Present one plan, then wait for the user to choose which projects to continue. A dedicated agent outside the projects under review makes it easier to leave active work alone.
+The turnover caller is a coordinator across projects. Review every tracked coding agent across all workspaces, present one plan, and wait for the user to choose which projects to continue. After approval, hand the work to Agent Plane workers: give each a scoped handoff, track and verify the outcome, and report decisions and blockers. Workers do the project work and any cleanup. Never implement, run or watch builds, deploys or merges, or clean up personally. A designated project orchestrator coordinates its own project's work. A dedicated agent outside the projects under review makes it easier to leave active work alone.
 
 ## Review and propose
 
@@ -8,14 +8,28 @@ Run `python3 <skill directory>/scripts/collect.py` and read the printed digest. 
 
 Reconcile each project's evidence in time order. Give the latest submitted user decisions precedence and verify consequential claims against local files, Git state, or stored run results. A finished turn can leave unfinished work or a running process. Treat timestamps labeled as state changes as estimates of recency. Quote visible drafts and mark any ambiguous text as unsubmitted.
 
-Present a project-by-project plan with what landed, what's open, the next action and who owns it, and any evidence gaps or decisions the user needs to make. Include complete projects and those already being handled. Link the digest and identify the exact projects where a fresh orchestrator could take over. A complete project, a project waiting solely for user input, or work already owned by an active or blocked agent needs no new orchestrator. Check parent and child links before proposing a handoff. If a dormant orchestrator holds the role, say that the new agent would take it over.
+Append the full reconciliation to the digest under `## Review`, one section per project: what landed, what's open, the next action and who owns it, evidence with paths, exact handoff details, and gaps. This file is the only write in the review phase. A complete project, a project waiting solely for user input, or work already owned by an active or blocked agent needs no new lead. Check parent and child links before proposing a handoff. If a dormant orchestrator holds the role, note that the new lead takes it over.
 
-Ask in chat which proposed projects to continue, or whether to continue all of them. End the review turn with the plan and wait for an explicit answer. If there are no eligible projects, the plan is the deliverable.
+Reply with one short fenced text block, one line per relevant project, then the choice and the digest path. Keep the lines terse; evidence and detail stay in the digest. Add a user decision only when one materially changes the plan.
+
+```text
+READY FOR A NEW LEAD
+  website          --> Reconcile live rollout with main
+  course slides    --> Align Lesson 6 slides and notes
+
+ALREADY COVERED
+  video edit       --> Transcribing. Editor brings lesson map.
+  HQ               --> Live. iPhone check needs Alex.
+```
+
+Continue website and course slides, or all? Full digest: `<digest path>`
+
+End the review turn there and wait for an explicit answer. If there are no eligible projects, the block is the deliverable.
 
 ## Continue approved projects
 
-1. Recheck each selected project with `tmux-agent-plane sessions list --json` and `tmux-agent-plane list --json` before acting. Check linked agents, changes since the review, existing leadership, and active work. If the plan is stale or the project has disappeared, report the change and skip that project.
-2. Write one self-contained handoff per approved project. Include the goal and completion criteria, exact worktree and relevant paths or commits, the next action, decisions and limits, unfinished verification, and pointers to the saved evidence. Preserve unsubmitted drafts as context, with their status clearly marked. Give the orchestrator only the work the user approved.
+1. Recheck each selected project with `tmux-agent-plane sessions list --json` and `tmux-agent-plane list --json` before acting. Check linked agents, changes since the review, existing leadership, and active work. Address agents by their current Agent Plane names and pane IDs. If the plan is stale or the project has disappeared, report the change and skip that project.
+2. Write one self-contained handoff per approved project. Include the goal and completion criteria, exact worktree and relevant paths or commits, the next action, decisions and limits, unfinished verification, and pointers to the digest's `## Review` section and saved evidence. Preserve unsubmitted drafts as context, with their status clearly marked. Give the worker only the work the user approved.
 3. Start one named orchestrator per project in its existing tmux session. Use Claude unless the user requests another kind, and honor the Agent Plane spawn preferences. Let each orchestrator work independently after launch.
 
    ```bash
@@ -23,4 +37,11 @@ Ask in chat which proposed projects to continue, or whether to continue all of t
      tmux-agent-plane orchestrator set "$agent_name"
    ```
 
-4. Verify the launched agents, project locations and leadership with `list --json`. Report who took over and any projects skipped or launch failures. If a launch fails, check the reported pane and inventory before considering another launch so work starts only once. Existing conversations stay available as handoff evidence.
+4. Verify the launched agents, project locations and leadership with `list --json`. If a launch fails, check the reported pane and inventory before considering another launch so work starts only once. Existing conversations stay available as handoff evidence.
+5. Track outcomes with `wait` and `read`, verify each reported result against Git state or stored run results, and report who took over, decisions and blockers, skipped projects and launch failures. Answer workers' questions only within what the user approved; take anything wider back to the user.
+
+## Cleanup during turnover
+
+Cleanup needs its own request or authorization; turnover approval alone does not grant it. When the user has authorized cleanup, delegate it to one named cleanup worker as soon as the incoming owners are working. Hand it each authorized outgoing agent, detached session or task that is independent, with the reason it is independent. The worker follows [Session cleanup](clean.md) for sessions, rechecks each agent or task with `list --json` or `task list --json` immediately before acting, and uses `kill` or `task stop`. It reports what it closed and what it kept.
+
+Judge each item separately. Hold back only an item with a real dependency or an unapproved destructive consequence, such as a background process the incoming owner still needs, a live editor, a blocked agent, or an unsent draft. Ask the user about those. Work still running in one project never delays cleanup of an unrelated item; a long merge or deploy holds back only the items it depends on.
