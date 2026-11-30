@@ -28,7 +28,7 @@ When you load this skill, read `${XDG_CONFIG_HOME:-$HOME/.config}/tmux-agent-pla
 
 ## Turnover and cleanup
 
-- **`$tmux-agent-plane turnover`** or a request to review finished work and plan handoffs. Read [Turnover](references/turnover.md) for the project review, approval and handoffs. The caller coordinates: workers do the project work and any authorized cleanup.
+- **`$tmux-agent-plane turnover`** or a request to review finished work and plan handoffs. Read [Turnover](references/turnover.md) for the project review, cleanup proposal, approval and handoffs. The caller coordinates: workers do the project work and the approved cleanup.
 - **`$tmux-agent-plane clean`** or a request to close unused tmux sessions. Read [Session cleanup](references/clean.md) to inventory candidates and close only the sessions the user selects.
 
 Both workflows open with a read-only inventory. Follow the selected reference before self-naming or making any other change.

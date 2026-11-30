@@ -10,7 +10,9 @@ Reconcile each project's evidence in time order. Give the latest submitted user 
 
 Append the full reconciliation to the digest under `## Review`, one section per project: what landed, what's open, the next action and who owns it, evidence with paths, exact handoff details, and gaps. This file is the only write in the review phase. A complete project, a project waiting solely for user input, or work already owned by an active or blocked agent needs no new lead. Check parent and child links before proposing a handoff. If a dormant orchestrator holds the role, note that the new lead takes it over.
 
-Reply with one short fenced text block, one line per relevant project, then the choice and the digest path. Keep the lines terse; evidence and detail stay in the digest. Add a user decision only when one materially changes the plan.
+Also propose cleanup. Run `python3 <skill directory>/scripts/collect.py clean` and `tmux-agent-plane task list --json`. Candidates are finished agents whose work has landed or been handed off, sessions the inventory marks `CLOSE?`, and background tasks no live agent or incoming lead needs. Name each one exactly, with session IDs. Keep anything working, blocked, holding an unsent draft or live shell, still awaiting a user check, or needed by an incoming lead, and record the reason in the digest.
+
+Reply with one short fenced text block, one line per relevant project and a `CLEANUP` section, then the choice and the digest path. Keep the lines terse; evidence and detail stay in the digest. Add a user decision only when one materially changes the plan.
 
 ```text
 READY FOR A NEW LEAD
@@ -20,9 +22,14 @@ READY FOR A NEW LEAD
 ALREADY COVERED
   video edit       --> Transcribing. Editor brings lesson map.
   HQ               --> Live. iPhone check needs Alex.
+
+CLEANUP
+  agents (6)       --> site-lead, slide-review, codex-332, ...
+  sessions (2)     --> notes ($8), tracker ($7)
+  tasks (4)        --> hq-web, hq-dev, site-preview, hq-postgres
 ```
 
-Which should I hand off, website, course slides, or both?
+Which should I hand off, website, course slides, or both? And should I run the cleanup?
 
 [Full digest](<digest path>)
 
@@ -44,6 +51,11 @@ End the review turn there and wait for an explicit answer. If there are no eligi
 
 ## Cleanup during turnover
 
-Cleanup needs its own request or authorization; turnover approval alone does not grant it. When the user has authorized cleanup, delegate it to one named cleanup worker as soon as the incoming owners are working. Hand it each authorized outgoing agent, detached session or task that is independent, with the reason it is independent. The worker follows [Session cleanup](clean.md) for sessions, rechecks each agent or task with `list --json` or `task list --json` immediately before acting, and uses `kill` or `task stop`. It reports what it closed and what it kept.
+Cleanup runs only on the user's approval of the proposed `CLEANUP` list or a separate cleanup request. Approval covers exactly the listed items. As soon as the incoming owners are working, delegate it to one named cleanup worker. Hand it the approved names and session IDs, the agents to keep with their reasons, and the reason each item is independent. The worker:
+
+1. Rechecks each agent with `list --json` and `read` immediately before closing it. A candidate must be idle or done, with an empty input box and no running background subagent or shell. Verify a claimed landing, such as a pushed commit, against Git. Close it with `kill`.
+2. Follows [Session cleanup](clean.md) for sessions, closing only those that still match by ID and remain idle and detached.
+3. Searches the kept agents' recent screens for the tasks' names and ports before stopping anything. Stops dev clients before the databases they use, then removes exited task entries with `task stop`. Once `task list` is empty, confirms the ports are closed and no process from a task command remains. A database server can survive its closed pane. Stop it cleanly with its own tool, such as `pg_ctl stop -m fast`, for an approved task.
+4. Skips any item that changed, and reports exact closed names and counts, kept items with reasons, the final `list`, `sessions list` and `task list` inventory, and leftovers outside the approval.
 
 Judge each item separately. Hold back only an item with a real dependency or an unapproved destructive consequence, such as a background process the incoming owner still needs, a live editor, a blocked agent, or an unsent draft. Ask the user about those. Work still running in one project never delays cleanup of an unrelated item; a long merge or deploy holds back only the items it depends on.
