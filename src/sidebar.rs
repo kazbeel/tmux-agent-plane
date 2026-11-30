@@ -1610,7 +1610,7 @@ fn event_loop(terminal: &mut DefaultTerminal) -> Result<()> {
             // Refresh may change selection when an agent vanishes. Only input triggers preview.
             written = index::modified();
             sidebar.refresh(origin);
-            follow_graph(&mut sidebar);
+            follow_panels(&mut sidebar);
             next_read = Instant::now() + REFRESH;
         }
         sidebar.quota.tick();
@@ -1643,9 +1643,17 @@ fn event_loop(terminal: &mut DefaultTerminal) -> Result<()> {
             {
                 sidebar.pressed(index::now_ms());
                 // Help consumes every closing key before setup, kill or navigation.
-                if (!sidebar.history.open && sidebar.quota_key(key))
-                    || sidebar.action_key(key, origin)
+                let tasks = sidebar.tasks.shown;
+                let consumed = (!sidebar.history.open && sidebar.quota_key(key))
+                    || sidebar.action_key(key, origin);
+                if sidebar.tasks.shown != tasks
+                    && let Err(error) = save_tasks(sidebar.tasks.shown)
                 {
+                    sidebar.tasks.shown = tasks;
+                    sidebar.rebuild();
+                    sidebar.notice = Some(format!("{error:#}"));
+                }
+                if consumed {
                     if !event::poll(Duration::ZERO)? {
                         break;
                     }
@@ -1730,13 +1738,25 @@ fn event_loop(terminal: &mut DefaultTerminal) -> Result<()> {
     }
 }
 
-/// The graph is one setting for every sidebar: `p` saves it, and each refresh takes it up, so
-/// a sidebar in another window matches before you get there.
-fn follow_graph(sidebar: &mut Sidebar) {
+/// Tasks and the graph share settings across every sidebar, including newly opened windows.
+fn follow_panels(sidebar: &mut Sidebar) {
     match crate::autoname_config::read() {
-        Ok(config) => sidebar.navigation.family = config.sidebar.family,
+        Ok(config) => {
+            sidebar.navigation.family = config.sidebar.family;
+            if sidebar.tasks.shown != config.sidebar.tasks {
+                sidebar.tasks.shown = config.sidebar.tasks;
+                sidebar.rebuild();
+            }
+        }
         Err(error) => sidebar.notice = Some(format!("{error:#}")),
     }
+}
+
+fn save_tasks(shown: bool) -> Result<()> {
+    // Read afresh to keep whatever another sidebar or setup saved meanwhile.
+    let mut config = crate::autoname_config::read()?;
+    config.sidebar.tasks = shown;
+    crate::autoname_config::write(&config)
 }
 
 fn save_graph(shown: bool) -> Result<()> {

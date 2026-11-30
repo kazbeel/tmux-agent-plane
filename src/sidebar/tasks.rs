@@ -16,7 +16,7 @@ use std::path::Path;
 
 #[derive(Default)]
 pub(crate) struct Section {
-    /// `t`: this sidebar lists its tasks. Each sidebar keeps its own.
+    /// `t`: list tasks; the running sidebar saves and follows the shared setting.
     pub(crate) shown: bool,
     pub(crate) only_agents: bool,
     /// Every task in the index, less those just stopped here.

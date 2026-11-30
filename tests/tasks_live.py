@@ -242,7 +242,7 @@ try:
     log = (STATE / "daemon.log").read_text()
     check("daemon log has no task faults", "[tasks" not in log and "[scan:" not in log)
 
-    # Sidebar: t shows tasks below the agents; j/k preview them, Enter opens, R restarts and
+    # Sidebar: shared task visibility, j/k preview, Enter opens, R restarts and
     # x asks to stop. The plugin's hooks run as they would for a user.
     subprocess.run(["bash", str(SOURCE.parent / "tmux-agent-plane.tmux")], env=ENV, check=True)
     plane("spawn", "pi", "--in", "window", "--session", "harness", "--cwd", str(WORK),
@@ -260,7 +260,46 @@ try:
     eventually("client attached", lambda: tmux("list-clients"))
     plane("toggle-sidebar", eventually("client window", lambda: client.where())[0])
     eventually("sidebar footer hint", lambda: "t tasks" in client.text())
-    check("sidebar hides tasks until t", "── tasks" not in client.text())
+    eventually("tasks visible by default", lambda: "── tasks" in client.text())
+    client.key(b"t")
+    eventually("t hides tasks", lambda: "── tasks" not in client.text())
+    config_path = ROOT / "config/tmux-agent-plane/config.json"
+    check("t saves hidden tasks", json.loads(config_path.read_text())["sidebar"]["tasks"] is False)
+    plane("task", "start", "arrival", "--cwd", str(WORK), "--", "sleep", "120")
+    eventually("new task arrives", lambda: task("arrival"))
+    time.sleep(1)
+    check("new tasks stay hidden", "── tasks" not in client.text())
+    # A newly opened window gets its own sidebar and must inherit the hidden setting.
+    plane("spawn", "pi", "--in", "window", "--session", "harness", "--cwd", str(WORK),
+          "--name", "visibility")
+    other = eventually("second agent", lambda: next(
+        (a for a in index()["agents"] if a["name"] == "visibility"), None))
+    original_window, original_sidebar = client.where()
+    for _ in range(4):
+        if client.where()[0] == other["window"]:
+            break
+        client.key(b"\x02n")
+    check("normal window navigation reaches another sidebar", client.where()[0] == other["window"])
+    plane("enter-sidebar", other["window"])
+    eventually("other sidebar ready", lambda: "t tasks" in client.text())
+    check("new sidebar inherits hidden tasks", client.where()[1] != original_sidebar
+          and "── tasks" not in client.text())
+    client.key(b"t")
+    eventually("other sidebar shows tasks", lambda: "── tasks" in client.text())
+    for _ in range(4):
+        if client.where()[0] == original_window:
+            break
+        client.key(b"\x02n")
+    plane("enter-sidebar", original_window)
+    eventually("existing sidebar follows show", lambda: "── tasks" in client.text())
+    client.key(b"t")
+    eventually("tasks hidden again", lambda: "── tasks" not in client.text())
+    plane("toggle-sidebar", original_window)
+    plane("toggle-sidebar", original_window)
+    eventually("reopened sidebar", lambda: "t tasks" in client.text())
+    check("reopened sidebar keeps tasks hidden", "── tasks" not in client.text())
+    plane("task", "stop", "arrival")
+    plane("kill", "visibility")
     client.key(b"t")
     text = eventually("tasks section", lambda: "── tasks" in (t := client.text()) and t)
     web_row = next(line for line in text.splitlines() if "web2" in line)
@@ -292,13 +331,13 @@ try:
     client.key(b"j")
     eventually("j moves to web2", lambda: "web2" in client.selected())
     client.key(b"x")
-    eventually("stop asks", lambda: "stop web2" in client.text() and "[Y/n]" in client.text())
+    eventually("stop asks", lambda: "kill [y/n]" in client.text())
     client.key(b"n")
-    eventually("any other key cancels", lambda: "[Y/n]" not in client.text())
+    eventually("any other key cancels", lambda: "[y/n]" not in client.text())
     time.sleep(1)
     check("a cancelled stop leaves the task", task("web2") is not None)
     client.key(b"x")
-    eventually("stop asks again", lambda: "[Y/n]" in client.text())
+    eventually("stop asks again", lambda: "[y/n]" in client.text())
     client.key(b"y")
     eventually("y stops web2", lambda: task("web2") is None)
     check("the sidebar moves to the next row before stopping",
@@ -311,6 +350,7 @@ try:
     check("no sidebar key reached an agent", keys == b"")
     check("still no tracking faults", "⚠" not in tmux("show-option", "-gqv", "@agent_plane_status"))
     plane("task", "stop", "flaky")
+    plane("kill", "watcher")
     client.process.terminate()
     print(json.dumps({"passed": True, "checks": len(RESULTS), "root": str(ROOT)}))
 finally:

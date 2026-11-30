@@ -474,7 +474,7 @@ All kinds except agy can be spawned without a task. `spawn agy` requires a task 
 
 Press `o` in the sidebar or picker to open configuration at the bottom left. Use arrows or `j`/`k` to move, `Enter` or Space to choose or toggle, and Accept to close. Changes save immediately with a confirmation. `Esc` goes back; `Ctrl-C` closes.
 
-- **Sidebar panels:** choose whether new sidebars show tasks, quota and the graph. Tasks and the graph start enabled; quota starts hidden. A change applies to this sidebar immediately and to other sidebars when they next open, except the graph, which every sidebar follows within half a second. Pressing `p` in a sidebar saves the same setting.
+- **Sidebar panels:** choose whether new sidebars show tasks, quota and the graph. Tasks and the graph start enabled; quota starts hidden. Every sidebar follows task and graph visibility within half a second. Pressing `t` or `p` in a sidebar saves the same setting, so hidden tasks stay hidden across windows, new tasks and reopening sidebars until you show them again. Quota changes apply to this sidebar immediately and to other sidebars when they next open.
 - **Background agent:** choose a CLI preset or custom command for automatic naming, then review and accept its command. Enable automatic naming separately.
 - **Agent defaults** set the model and effort for the launcher, `spawn`, and built-in background presets. Open Model to choose from the installed CLI’s catalog, or select Agent default to use the CLI’s own model. Claude, Codex and Antigravity list effort levels for the selected model. Grok Build, Pi and OpenCode accept typed effort values. Changing the model resets effort to the CLI’s default.
 
