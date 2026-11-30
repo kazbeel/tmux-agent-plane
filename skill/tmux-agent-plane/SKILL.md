@@ -1,7 +1,11 @@
 ---
 name: tmux-agent-plane
 description: >-
-  The system-wide index of the user's coding agents (Claude Code, Codex, Pi, OpenCode, Antigravity, Grok Build) across every tmux session, and the only way to work with them, through the `tmux-agent-plane` CLI. Load it first, before any tmux command, whenever a task touches another agent: the user names an agent (`claude-154`, `codex-26`, `reviewer`) or a pane, asks how an agent is doing or what agents are running, wants to check on, read, message, answer, wait for, show, close, start or spawn an agent (in a pane, window or session), wants work delegated to another agent, or wants a super agent that coordinates others, is put in charge of a project, delegates and coordinates subagents, hands over leadership, steps down as orchestrator, or asks to organize tmux sessions, clean up tmux projects or organize work into projects, or asks to start, switch to, rename or break work off into a workspace (an Agent Plane session above tmux).
+  Use before any tmux command that touches coding agents (Claude Code, Codex, Pi,
+  OpenCode, Antigravity, Grok Build). Covers listing, reading, messaging, answering,
+  waiting for, showing, closing, starting or delegating to agents, managing
+  orchestrators, organizing projects and workspaces, reviewing every project for
+  turnover, and cleaning up unused tmux sessions.
 ---
 
 # tmux-agent-plane
@@ -21,6 +25,13 @@ When you load this skill, read `${XDG_CONFIG_HOME:-$HOME/.config}/tmux-agent-pla
 
 - `instructions`: a list of rules; follow every one.
 - `[spawn.<kind>].instructions` applies to that kind. Configure owns model and effort. Let `spawn` use its saved settings unless the user explicitly requests an override for this launch. When applying `[spawn.<kind>].args`, omit model and effort overrides, including their values. Preserve other user-specified flags.
+
+## Turnover and cleanup
+
+- **`$tmux-agent-plane turnover`** or a request to review finished work and plan handoffs. Read [Turnover](references/turnover.md) for the project review and approval before starting fresh orchestrators.
+- **`$tmux-agent-plane clean`** or a request to close unused tmux sessions. Read [Session cleanup](references/clean.md) to inventory candidates and close only the sessions the user selects.
+
+Both workflows open with a read-only inventory. Follow the selected reference before self-naming or making any other change.
 
 ## First: name yourself
 

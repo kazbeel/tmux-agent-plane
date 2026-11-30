@@ -11,6 +11,8 @@ before 1.0, a breaking change bumps the minor version.
 
 ### Added
 
+- The Agent Plane skill can review every project with `turnover` and start one orchestrator per approved project. Its separate `clean` workflow lets you choose which unused tmux sessions to close.
+
 - Search sessions in the `v` move menu by typing, or type a new name and select its create row. Both the sidebar and picker show a compact, scrolling list; arrows or Ctrl-J/Ctrl-K choose a destination. New sessions use the agent's workspace and folder.
 
 - Start Antigravity from the sidebar or picker with `c`. Choose `agy` just below Codex.
