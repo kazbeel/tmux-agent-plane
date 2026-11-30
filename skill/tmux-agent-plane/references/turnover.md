@@ -22,7 +22,9 @@ ALREADY COVERED
   HQ               --> Live. iPhone check needs Alex.
 ```
 
-Continue website and course slides, or all? Full digest: `<digest path>`
+Which should I hand off, website, course slides, or both?
+
+[Full digest](<digest path>)
 
 End the review turn there and wait for an explicit answer. If there are no eligible projects, the block is the deliverable.
 
