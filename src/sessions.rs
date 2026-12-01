@@ -351,7 +351,7 @@ fn plan_source<'a>(snapshot: &'a Snapshot, pane: &str, following: usize) -> Resu
         source.windows.len() == 1 && window_panes.iter().all(|p| p.id == pane || p.sidebar);
     if final_window && source.attached as usize != following {
         bail!(
-            "move would end attached session {:?}; leave another window or content pane in that session",
+            "clients changed while planning move from attached session {:?}; reopen the move menu or list agents again",
             source.name
         );
     }
@@ -386,7 +386,37 @@ fn plan_move<'a>(
 
 /// Returns the agent's new location.
 pub fn move_agent(agent: &Agent, target: &str) -> Result<String> {
-    relocate(agent, verified_move_pid(agent)?, target, &[])
+    let pid = verified_move_pid(agent)?;
+    relocate(agent, pid, target, &explicit_move_followers(agent)?)
+}
+
+/// A final source has nowhere to leave its viewers. Take every client with its
+/// window; otherwise an explicit move leaves clients and other content in place.
+fn explicit_move_followers(agent: &Agent) -> Result<Vec<String>> {
+    let snapshot = Snapshot::load()?;
+    let mut followers = viewing_clients(&agent.window)?;
+    let source = plan_source(&snapshot, &agent.pane, followers.len())?;
+    if source.window != agent.window {
+        bail!("agent window changed while planning move; retry after listing agents");
+    }
+    if source.source.workspace != agent.workspace {
+        bail!("agent workspace changed; reopen the move menu");
+    }
+    if !source.final_window {
+        followers.clear();
+    }
+    Ok(followers)
+}
+
+fn viewing_clients(window: &str) -> Result<Vec<String>> {
+    let mut clients = Vec::new();
+    for line in tmux::run(&["list-clients", "-F", navigation::CLIENT_FORMAT])?.lines() {
+        let client = navigation::parse_client(line)?;
+        if client.window == window {
+            clients.push(client.name);
+        }
+    }
+    Ok(clients)
 }
 
 /// The move menu's explicit Create row: stay in the agent's workspace and use its cwd.
@@ -394,16 +424,9 @@ pub fn move_agent(agent: &Agent, target: &str) -> Result<String> {
 pub(crate) fn move_to_new_project(agent: &Agent, name: &str) -> Result<String> {
     validate_name(name)?;
     let pid = verified_move_pid(agent)?;
-    let snapshot = Snapshot::load()?;
-    let source = plan_source(&snapshot, &agent.pane, 0)?;
-    if source.window != agent.window {
-        bail!("agent window changed while planning move; retry after listing agents");
-    }
-    if source.source.workspace != agent.workspace {
-        bail!("agent workspace changed; reopen the move menu");
-    }
+    let followers = explicit_move_followers(agent)?;
     let destination = create_project(name, Some(agent.cwd.clone().into()), &agent.workspace)?;
-    relocate(agent, pid, &destination, &[])
+    relocate(agent, pid, &destination, &followers)
         .with_context(|| format!("created project {name:?}, but could not move the agent"))
 }
 
@@ -459,19 +482,39 @@ fn relocate(agent: &Agent, pid: i32, target: &str, followers: &[String]) -> Resu
     let role = crate::orchestrators::moving(agent, &plan.source.id, &plan.destination.id)?;
     let mut moving = switch(&destination_window);
     moving.extend(role.before);
-    moving.push(command(&[
-        "break-pane",
-        "-d",
-        "-P",
-        "-F",
-        output_format,
-        "-s",
-        &agent.pane,
-        "-t",
-        &destination_window,
-        "-n",
-        &agent.name,
-    ]));
+    if plan.final_window {
+        // Keep the sidebar and active pane alive. Breaking out the agent would
+        // leave a lone sidebar for the layout hook to close, killing its menu.
+        moving.push(command(&[
+            "move-window",
+            "-d",
+            "-s",
+            plan.window,
+            "-t",
+            &destination_window,
+        ]));
+        moving.push(command(&[
+            "display-message",
+            "-p",
+            "-t",
+            &agent.pane,
+            output_format,
+        ]));
+    } else {
+        moving.push(command(&[
+            "break-pane",
+            "-d",
+            "-P",
+            "-F",
+            output_format,
+            "-s",
+            &agent.pane,
+            "-t",
+            &destination_window,
+            "-n",
+            &agent.name,
+        ]));
+    }
     moving.push(command(&[
         "set-option",
         "-p",
@@ -481,7 +524,11 @@ fn relocate(agent: &Agent, pid: i32, target: &str, followers: &[String]) -> Resu
         "1",
     ]));
     moving.extend(role.after);
-    moving.extend(switch(&agent.pane));
+    moving.extend(switch(if plan.final_window {
+        plan.window
+    } else {
+        &agent.pane
+    }));
     let moving = moving.join(" ; ");
     let refused = command(&["display-message", "-p", "move-refused"]);
     // Recheck tmux topology inside its command queue. A concurrent link, group,
@@ -582,13 +629,7 @@ fn plan_placement<'a>(
 /// or nothing when it stays.
 pub fn place(agent: &Agent, pid: i32, project: &str) -> Result<Option<String>> {
     let snapshot = Snapshot::load()?;
-    let mut followers = Vec::new();
-    for line in tmux::run(&["list-clients", "-F", navigation::CLIENT_FORMAT])?.lines() {
-        let client = navigation::parse_client(line)?;
-        if client.window == agent.window {
-            followers.push(client.name);
-        }
-    }
+    let followers = viewing_clients(&agent.window)?;
     let destination = match plan_placement(&snapshot, &agent.pane, project, followers.len())? {
         Placement::Stay => return Ok(None),
         Placement::Existing(session) => session.id.clone(),
@@ -726,13 +767,19 @@ mod tests {
 
     #[test]
     fn a_followed_agent_may_end_its_session_but_not_with_a_client_left_behind() {
-        let snapshot = Snapshot::parse(
-            &(row("$0", "work", 1, "", "@0", "%0", false)
-                + &row("$1", "api", 0, "", "@1", "%1", false)),
-        )
-        .unwrap();
-        assert!(plan_move(&snapshot, "%0", "api", 1).unwrap().final_window);
-        assert!(plan_move(&snapshot, "%0", "api", 0).is_err());
+        for attached in [1, 2] {
+            let snapshot = Snapshot::parse(
+                &(row("$0", "work", attached, "", "@0", "%0", false)
+                    + &row("$1", "api", 0, "", "@1", "%1", false)),
+            )
+            .unwrap();
+            assert!(
+                plan_move(&snapshot, "%0", "api", attached as usize)
+                    .unwrap()
+                    .final_window
+            );
+            assert!(plan_move(&snapshot, "%0", "api", (attached - 1) as usize).is_err());
+        }
     }
 
     #[test]

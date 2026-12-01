@@ -39,6 +39,8 @@ tmux-agent-plane: a Rust CLI, tmux plugin and agent skill that track and steer C
 
 ## Decisions
 
+- Moving the final agent window carries its sidebar and attached clients into the destination: `docs/adr/2026-12-01-final-window-moves-follow-clients.md`.
+
 - Recently closed conversations use native resume identities and retain their original workspace/project: `docs/adr/2026-11-17-revive-native-conversations.md`.
 - Projects have zero or one orchestrator, inferred at naming time or explicitly reported by agents: `docs/adr/2026-11-14-project-orchestrators.md`.
 - Every sidebar and picker key is lowercase: `docs/adr/0001-lowercase-keys.md`.

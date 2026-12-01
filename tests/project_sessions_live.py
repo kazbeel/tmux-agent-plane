@@ -44,7 +44,7 @@ WRAPPER.write_text(
     f'root = Path({str(ROOT)!r})\nargs = sys.argv[1:]\n'
     "with (root / 'calls.jsonl').open('a') as log: log.write(json.dumps(args) + '\\n')\n"
     "arm = root / 'race.json'\n"
-    "if args[0] == 'if-shell' and any('break-pane' in a for a in args) and arm.exists():\n"
+    "if args[0] == 'if-shell' and any('break-pane' in a or 'move-window' in a for a in args) and arm.exists():\n"
     "    change = json.loads(arm.read_text()); arm.unlink()\n"
     f"    subprocess.run([{TMUX!r}, '-S', {SOCKET!r}, *change], check=True, capture_output=True)\n"
     f'os.execv({TMUX!r}, [{TMUX!r}, "-S", {SOCKET!r}, *args])\n')
@@ -113,7 +113,7 @@ def mutation_calls():
             if json.loads(line)[0] in ('load-buffer', 'paste-buffer', 'send-keys', 'respawn-pane')]
 
 
-def move(name, project):
+def move(name, project, allow_focus=False):
     before = agent(name)
     publisher = next(p for p in (ROOT / 's/tmux-agent-plane/pi').glob('*.json')
                      if json.loads(p.read_text())['pane_id'] == before['pane'])
@@ -128,7 +128,14 @@ def move(name, project):
     for field in ('pane', 'name', 'kind', 'parent', 'session_id', 'completion_epoch', 'completions',
                   'reported_completions', 'state', 'state_since', 'title', 'cwd'):
         assert after[field] == before[field], (field, before, after)
-    assert inputs() == before_input, 'move leaked terminal input'
+    after_input = inputs()
+    if allow_focus:
+        def without_focus(recordings):
+            return {pane: value for pane, data in recordings.items()
+                    if (value := data.replace(b'\x1b[I', b'').replace(b'\x1b[O', b''))}
+        assert without_focus(after_input) == without_focus(before_input), 'move leaked terminal input'
+    else:
+        assert after_input == before_input, 'move leaked terminal input'
     assert mutation_calls() == before_calls, 'move injected input or respawned a pane'
     assert name in output and after['pane'] in output, output
     return after
@@ -150,6 +157,7 @@ def proof(label):
 
 
 def attach(project):
+    expected = session(project)['attached'] + 1
     master, slave = pty.openpty()
     client = subprocess.Popen([str(WRAPPER), 'attach-session', '-t', project], env=ENV,
                               stdin=slave, stdout=slave, stderr=slave)
@@ -162,7 +170,7 @@ def attach(project):
         except OSError:
             pass
     threading.Thread(target=drain, daemon=True).start()
-    eventually('client attached', lambda: session(project)['attached'] == 1)
+    eventually('client attached', lambda: session(project)['attached'] == expected)
     return client
 
 
@@ -263,17 +271,31 @@ try:
     plane('follow-sidebar', attached['window'])
     client = attach('attached-project')
     # Attaching itself reports native focus to the active fixture, asynchronously.
-    # Settle that infrastructure event before measuring the refused move's input.
+    # Settle that infrastructure event before measuring move input.
     eventually('native attachment focus', lambda: (ROOT / (attached['pane'] + '.input')).exists())
-    reject('move', 'attached-final', '--session', 'api', contains='attached session')
-    assert client.poll() is None
-    proof('sidebar cleanup removes detached final source; final attached project is protected')
+    second_client = attach('attached-project')
+    sidebar = infra('list-panes', '-t', attached['window'], '-F', '#{pane_id} #{@agent-plane-sidebar}')
+    sidebar = next(row.split()[0] for row in sidebar.splitlines() if row.endswith(' 1'))
+    # A topology change must still be guarded before moving anything.
+    (ROOT / 'race.json').write_text(json.dumps(['split-window', '-d', '-t', attached['pane'], '/bin/sh']))
+    reject('move', 'attached-final', '--session', 'api', contains='topology changed')
+    extra = infra('list-panes', '-t', attached['window'], '-F', '#{pane_id}')
+    extra = next(p for p in extra.splitlines() if p not in (attached['pane'], sidebar))
+    infra('kill-pane', '-t', extra)  # synthetic shell only
+    relocated = move('attached-final', 'archive', allow_focus=True)
+    assert relocated['window'] == attached['window']
+    assert session('attached-project') is None
+    assert client.poll() is None and second_client.poll() is None
+    clients = infra('list-clients', '-F', '#{session_name} #{window_id}').splitlines()
+    assert clients.count('archive ' + attached['window']) == 3, clients
+    assert infra('display-message', '-p', '-t', sidebar, '#{window_id}') == attached['window']
+    proof('final window carries both source clients and its sidebar; destination viewers share the window')
 
-    assert inputs() == {attached['pane'] + '.input': b'\x1b[I'}, inputs()
+    assert inputs() == {attached['pane'] + '.input': b'\x1b[I\x1b[O\x1b[I'}, inputs()
     assert not mutation_calls(), mutation_calls()
     (ROOT / 'results.json').write_text(json.dumps(dict(passed=True, cases=RESULTS,
         move_injected_terminal_input_bytes=0, input_or_respawn_calls=0,
-        native_client_setup_focus_bytes=3), indent=2))
+        native_client_focus_bytes=9), indent=2))
     proof('moves/refusals inject zero terminal bytes; no input API calls or agent restarts')
 finally:
     # The CLI owns every fixture shutdown; the server is then infrastructure-only.

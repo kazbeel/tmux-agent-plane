@@ -226,19 +226,50 @@ try:
     client.keys(b'\x1b')
     wait('popup closed', lambda: 'j/k browse' not in client.text(), client)
 
-    # An attached final source is refused before the create side effect.
+    # Final attached sources work from both UIs, carrying the terminal and sidebar.
     plane('spawn', 'pi', '--in', 'session', '--session', 'final-source', '--cwd', WORK, '--name', 'final-agent')
+    final_before = next(a for a in agents() if a['name'] == 'final-agent')
     client_name = tmux('list-clients', '-F', '#{client_name}')
     tmux('switch-client', '-c', client_name, '-t', '=final-source:')
     client.keys(b'\x01a')
     wait('final popup', lambda: 'final-agent' in client.text() and 'j/k browse' in client.text(), client)
     client.keys(b'v')
     wait('final move', lambda: 'move final-agent to' in client.text(), client)
-    type_query('must-not-exist')
+    type_query('created-final')
     client.keys(b'\r')
-    wait('attached refusal', lambda: 'move would end attached session' in client.text(), client)
-    assert 'must-not-exist' not in session_names()
-    print('PASS: unsafe source is refused before creating a session', flush=True)
+    wait('attached popup create move', lambda: moved('final-agent', 'created-final'), client)
+    assert_identity(final_before, moved('final-agent', 'created-final'))
+    assert 'final-source' not in session_names()
+    assert tmux('list-clients', '-F', '#{session_name}') == 'created-final'
+    assert client.process.poll() is None
+    client.keys(b'\x1b')
+    wait('final popup closed', lambda: 'j/k browse' not in client.text(), client)
+    print('PASS: popup creates a destination and keeps the final source terminal attached', flush=True)
+
+    plane('spawn', 'pi', '--in', 'session', '--session', 'sidebar-final', '--cwd', WORK, '--name', 'sidebar-agent')
+    sidebar_before = next(a for a in agents() if a['name'] == 'sidebar-agent')
+    tmux('switch-client', '-c', client_name, '-t', '=sidebar-final:')
+    plane('toggle-sidebar', sidebar_before['window'])
+    wait('final sidebar focused', lambda: tmux('list-clients', '-F', '#{@agent-plane-sidebar}') == '1', client)
+    own = tmux('list-clients', '-F', '#{pane_id}')
+    client.keys(b'/sidebar-agent\r')
+    wait('final sidebar selected', lambda: 'sidebar-agent' in client.text(), client)
+    client.keys(b'v')
+    wait('final sidebar move', lambda: 'move sidebar-agent to' in client.text(), client)
+    type_query('created-final')
+    client.keys(b'\r')
+    wait('attached sidebar existing move', lambda: moved('sidebar-agent', 'created-final'), client)
+    assert_identity(sidebar_before, moved('sidebar-agent', 'created-final'))
+    assert moved('sidebar-agent', 'created-final')['window'] == sidebar_before['window']
+    assert 'sidebar-final' not in session_names()
+    assert tmux('list-clients', '-F', '#{session_name} #{pane_id}') == 'created-final ' + own
+    wait('carried sidebar usable', lambda: 'move sidebar-agent to' not in client.text() and 'c new' in client.text(), client)
+    client.keys(b'v')
+    wait('carried sidebar accepts keys', lambda: 'move sidebar-agent to' in client.text(), client)
+    client.keys(b'\x03')
+    wait('carried sidebar cancels', lambda: 'move sidebar-agent to' not in client.text(), client)
+    assert client.process.poll() is None
+    print('PASS: sidebar moves the final window, retaining sidebar focus and agent identity', flush=True)
     for log in ROOT.glob('*.input'):
         assert not log.read_bytes().replace(b'\x1b[I', b'').replace(b'\x1b[O', b''), log
     print('PASS: menu keys never reach agent terminals', flush=True)
